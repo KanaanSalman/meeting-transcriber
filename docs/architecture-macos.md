@@ -99,6 +99,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `SpeakerNamingView.swift` | Speaker naming dialog after diarization |
 | `KnownVoicesView.swift` | Manage persisted speaker DB (rename, delete, merge) — embedded in `SpeakersSettingsView` |
 | `RecognitionStatsView.swift` | Recognition stats display — aggregate counts from `recognition_log.jsonl` |
+| `ProcessingStatsView.swift` | Surfaces average per-stage processing durations from `stage_timing.jsonl` (read-only; 7/30/90-day window picker) |
 | `VoiceEnrollmentView.swift` | Voice enrollment sheet — seeds `speakers.json` from an existing audio file |
 | `AppSettings.swift` | `@Observable` settings persisted to UserDefaults |
 | `Settings/PickerLanguages.swift` | Language picker entries for WhisperKit and Parakeet language selectors |
@@ -130,12 +131,17 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `SnapshotWriterActor.swift` | Actor isolating pipeline queue snapshot writes (prevents main-actor stalls on macOS 26 rename deadlock) |
 | `LiveTranscriptionController.swift` | Wires `StreamingTranscriber` to both `DualSourceRecorder` sinks (mic + app), feeds `LiveCaptionsState` (PoC) |
 | `LiveTranscriptionCoordinator.swift` | `@Observable` coordinator: builds + arms `LiveTranscriptionController`, feeds `LiveCaptionsState` |
-| `LiveCaptionPipeline.swift` | Per-channel live captioning strategy protocol (WhisperKit word-level \| EOU streaming) |
+| `LiveCaptionPipeline.swift` | Per-channel live captioning strategy protocol (WhisperKit word-level \| EOU streaming \| Nemotron multilingual streaming) |
 | `LiveCaptionsGate.swift` | Pure decision logic for live captions routing — which pipeline per channel; shared by `AppState`, coordinator, and controller |
 | `EouStreamingCaptionSession.swift` | EOU streaming caption session via FluidAudio end-of-utterance ASR, backed by `UtteranceRingBuffer` |
+| `NemotronStreamingCaptionSession.swift` | NVIDIA Nemotron multilingual streaming caption session — any explicitly configured non-English language; drives FluidAudio Nemotron ASR + Silero VAD boundary detection via injectable seams |
+| `NemotronAsrManager.swift` | Production FluidAudio Nemotron model + Silero VAD seam implementations (split for testability; real CoreML models, gated from default xctest lane) |
+| `LiveTranscriptionController+Nemotron.swift` | Nemotron streaming pipeline factory split from `LiveTranscriptionController` (injectable `NemotronPipelineFactory` seam for controller-level tests without the real model) |
 | `UtteranceRingBuffer.swift` | Rolling 16 kHz sample buffer addressable by absolute ms timestamp (feeds EOU streaming session) |
 | `EngineController.swift` | `@Observable @MainActor` engine selection + model lifecycle controller (language/vocabulary sync, preload) |
 | `PipelineController.swift` | `@Observable` controller owning `PipelineQueue` lifecycle (wired by `AppState`) |
+| `StageTimingStats.swift` | Pipeline stage timing log (`stage_timing.jsonl` writer/reader); `StageKind` maps `JobState` to timed stages (transcribing/diarizing/generatingProtocol) |
+| `SpeakerNamingStore.swift` | Disk persistence for per-job speaker-naming sidecars (`_naming.json`, `_16k.wav`, `_segments.json`) under `<outputDir>/recordings/`; extracted from `PipelineQueue` |
 | `WatchingController.swift` | `@Observable` controller owning `WatchLoop` lifecycle (wired by `AppState`) |
 | `WavHeaderRepair.swift` | Repairs unfinalized WAV files from crash-interrupted recordings (RIFF/data chunk size fix) |
 | `FluidDiarizer.swift` | On-device speaker diarization via FluidAudio CoreML/ANE |
@@ -217,6 +223,8 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `FileManager+OwnerOnly.swift` | `FileManager` extension: owner-only file permission constant (`rw-------`) as single source of truth |
 | `SingleFlight.swift` | Single-flight async deduplication coordinator (concurrent callers await one shared run instead of starting their own) |
 | `RPCServerController.swift` | `@Observable` controller owning `DebugRPCServer` lifecycle (`#if !APPSTORE`, wired by `AppState`) |
+| `IdempotencyStore.swift` | Bounded FIFO map of `Idempotency-Key` → created job IDs for `/v1` dedup; in-memory per server session (`#if !APPSTORE`) |
+| `EngineModelState.swift` | App-owned model lifecycle state enum (`unloaded`/`downloading`/`loading`/`loaded`); decoupled from WhisperKit's `ModelState`; RPC wire contract for `engines.*.modelState` |
 | `PermissionsController.swift` | `@Observable` controller for permission health checks (wired by `AppState`, re-runs on activation) |
 
 ### Companion CLIs
